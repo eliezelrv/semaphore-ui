@@ -1,53 +1,24 @@
 ---
-- name: Audit System.Web.dll version
-  hosts: windows
+- name: Check System.Web.dll version
+  hosts: all
   gather_facts: false
 
   tasks:
-    - name: Retrieve System.Web.dll versions
-      ansible.windows.win_powershell:
-        script: |
-          $Ansible.Changed = $false
+    - name: Check System.Web.dll 64-bit
+      ansible.windows.win_shell: |
+        (Get-Item "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\System.Web.dll").VersionInfo.FileVersion
+      register: version_x64
+      changed_when: false
 
-          $paths = @{
-              "x86" = "$env:WINDIR\Microsoft.NET\Framework\v4.0.30319\System.Web.dll"
-              "x64" = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\System.Web.dll"
-          }
+    - name: Check System.Web.dll 32-bit
+      ansible.windows.win_shell: |
+        (Get-Item "$env:WINDIR\Microsoft.NET\Framework\v4.0.30319\System.Web.dll").VersionInfo.FileVersion
+      register: version_x86
+      changed_when: false
 
-          $os = Get-CimInstance Win32_OperatingSystem
-
-          $result = @{
-              Hostname = $env:COMPUTERNAME
-              OperatingSystem = $os.Caption
-              OSBuild = $os.BuildNumber
-          }
-
-          foreach ($arch in @("x86", "x64")) {
-              $path = $paths[$arch]
-
-              if (Test-Path -LiteralPath $path) {
-                  $file = Get-Item -LiteralPath $path
-
-                  $result[$arch] = @{
-                      Installed = $true
-                      FileVersion = $file.VersionInfo.FileVersion
-                      ProductVersion = $file.VersionInfo.ProductVersion
-                      Path = $path
-                  }
-              }
-              else {
-                  $result[$arch] = @{
-                      Installed = $false
-                      FileVersion = "Not found"
-                      Path = $path
-                  }
-              }
-          }
-
-          $Ansible.Result = $result
-
-      register: dll_audit
-
-    - name: Display audit results
+    - name: Display results
       ansible.builtin.debug:
-        var: dll_audit.result
+        msg:
+          - "Server: {{ inventory_hostname }}"
+          - "System.Web.dll x64: {{ version_x64.stdout | trim }}"
+          - "System.Web.dll x86: {{ version_x86.stdout | trim }}"
